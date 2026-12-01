@@ -1,0 +1,44 @@
+cat > rules/custom_rules.conf << 'EOF'
+# Enable ModSecurity Engine and Allow Request Body Access
+SecRuleEngine On
+SecRequestBodyAccess On
+
+# ---------------------------------------------------------------
+# Rule 1000001: Non-canonical multipart Content-Type  (Test 2)
+# A valid header is "multipart/form-data; boundary=...".
+# A comma instead of a semicolon is used to confuse body parsers.
+# ---------------------------------------------------------------
+SecRule REQUEST_HEADERS:Content-Type "@rx (?i)^\s*multipart/form-data\s*," \
+    "id:1000001,phase:1,deny,status:403,log,auditlog,\
+    msg:'Non-canonical multipart Content-Type',tag:'custom/multipart'"
+
+# ---------------------------------------------------------------
+# Rule 1000002: PHP session upload progress field  (Test 3)
+# Blocks php_session_upload_progress in args, multipart fields or cookies
+# ---------------------------------------------------------------
+SecRule ARGS_NAMES|REQUEST_COOKIES_NAMES "@rx (?i)php_session_upload_progress" \
+    "id:1000002,phase:2,deny,status:403,log,auditlog,\
+    msg:'PHP session upload progress abuse',tag:'custom/php-session'"
+
+# ---------------------------------------------------------------
+# Rule 1000003: Suspicious parameter names used by PHP web shells
+# ---------------------------------------------------------------
+SecRule ARGS_NAMES "@rx (?i)^(cmd|exec|command|shell|passthru|system)$" \
+    "id:1000003,phase:2,deny,status:403,log,auditlog,\
+    msg:'Suspicious web shell parameter name',tag:'custom/php2shell'"
+
+# ---------------------------------------------------------------
+# Rule 1000004: RCE function calls / wrappers in parameter values
+# ---------------------------------------------------------------
+SecRule ARGS "@rx (?i)(\b(system|passthru|shell_exec|exec|popen|proc_open|eval|assert)\s*\(|base64_decode\s*\(|php://(input|filter)|/bin/(ba)?sh)" \
+    "id:1000004,phase:2,deny,status:403,log,auditlog,\
+    msg:'PHP RCE payload in parameter',tag:'custom/php2shell'"
+
+# ---------------------------------------------------------------
+# Rule 1000005: Malicious scanner / web shell user-agents
+# (curl is NOT blocked, because the tests use it)
+# ---------------------------------------------------------------
+SecRule REQUEST_HEADERS:User-Agent "@rx (?i)(sqlmap|nikto|nmap|masscan|dirbuster|gobuster|havij|acunetix|php2shell|c99shell|r57shell)" \
+    "id:1000005,phase:1,deny,status:403,log,auditlog,\
+    msg:'Malicious User-Agent',tag:'custom/user-agent'"
+EOF
